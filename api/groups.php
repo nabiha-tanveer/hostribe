@@ -7,20 +7,11 @@ function handle_groups_routes($method, $parts) {
     if ($group_id) {
         if ($action === '' && $method === 'GET') {
             groups_get($group_id);
-
-        } elseif ($action === '' && $method === 'PUT') {
-            groups_update($group_id);
-
         } elseif ($action === 'leave' && $method === 'POST') {
             groups_leave($group_id);
-
         } elseif ($action === 'invite' && $method === 'POST') {
             require_once __DIR__ . '/invites.php';
             handle_group_invite($group_id);
-
-        } elseif ($action === 'members' && $method === 'GET') {
-            groups_members($group_id);
-
         } else {
             json_error('Endpoint not found', 404);
         }
@@ -30,16 +21,11 @@ function handle_groups_routes($method, $parts) {
 
         if ($sub === 'create' && $method === 'POST') {
             groups_create();
-
-        } elseif ($sub === '' && $method === 'GET') {
-            groups_list();
-
         } else {
             json_error('Endpoint not found', 404);
         }
     }
 }
-
 
 function groups_create() {
     $user_id = require_auth();
@@ -93,34 +79,6 @@ function groups_create() {
     }
 }
 
-
-function groups_list() {
-    $user_id = require_auth();
-    $pdo = get_db_connection();
-
-    $stmt = $pdo->prepare("
-        SELECT
-            g.id,
-            g.group_name,
-            g.created_by,
-            g.created_at,
-            (
-                SELECT COUNT(*)
-                FROM group_members
-                WHERE group_id = g.id AND left_at IS NULL
-            ) AS member_count
-        FROM `groups` g
-        JOIN group_members gm ON g.id = gm.group_id
-        WHERE gm.user_id = ? AND gm.left_at IS NULL
-        ORDER BY g.created_at DESC
-    ");
-
-    $stmt->execute([$user_id]);
-
-    json_response(['groups' => $stmt->fetchAll()]);
-}
-
-
 function groups_get($group_id) {
     $user_id = require_auth();
     $pdo = get_db_connection();
@@ -163,72 +121,6 @@ function groups_get($group_id) {
         'members' => $stmt->fetchAll()
     ]);
 }
-
-
-function groups_update($group_id) {
-    $user_id = require_auth();
-    $data = get_request_data();
-
-    $group_name = is_string($data['group_name'] ?? null) ? trim($data['group_name']) : '';
-
-    if (strlen($group_name) < 1 || strlen($group_name) > 100) {
-        json_error('Group name must be between 1 and 100 characters');
-    }
-
-    $pdo = get_db_connection();
-
-    $stmt = $pdo->prepare(
-        "SELECT id FROM group_members
-         WHERE group_id = ? AND user_id = ? AND left_at IS NULL"
-    );
-
-    $stmt->execute([$group_id, $user_id]);
-
-    if (!$stmt->fetch()) {
-        json_error('You are not an active member of this group', 403);
-    }
-
-    $stmt = $pdo->prepare(
-        "UPDATE `groups` SET group_name = ? WHERE id = ?"
-    );
-
-    $stmt->execute([$group_name, $group_id]);
-
-    json_response([
-        'success' => true,
-        'message' => 'Group updated successfully'
-    ]);
-}
-
-
-function groups_members($group_id) {
-    $user_id = require_auth();
-    $pdo = get_db_connection();
-
-    $stmt = $pdo->prepare(
-        "SELECT id FROM group_members
-         WHERE group_id = ? AND user_id = ? AND left_at IS NULL"
-    );
-
-    $stmt->execute([$group_id, $user_id]);
-
-    if (!$stmt->fetch()) {
-        json_error('You are not an active member of this group', 403);
-    }
-
-    $stmt = $pdo->prepare("
-        SELECT u.id, u.username, u.email, gm.joined_at
-        FROM users u
-        JOIN group_members gm ON u.id = gm.user_id
-        WHERE gm.group_id = ? AND gm.left_at IS NULL
-        ORDER BY u.username ASC
-    ");
-
-    $stmt->execute([$group_id]);
-
-    json_response(['members' => $stmt->fetchAll()]);
-}
-
 
 function groups_leave($group_id) {
     $user_id = require_auth();

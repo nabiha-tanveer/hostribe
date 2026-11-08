@@ -16,9 +16,7 @@ function handle_expenses_routes($method, $parts) {
     if (ctype_digit($route)) {
         $expense_id = (int) $route;
 
-        if ($method === 'GET') {
-            expenses_get($expense_id);
-        } elseif ($method === 'PUT') {
+        if ($method === 'PUT') {
             expenses_update($expense_id);
         } elseif ($method === 'DELETE') {
             expenses_delete($expense_id);
@@ -122,69 +120,6 @@ function expenses_list_by_group($group_id) {
 
     json_response(['expenses' => $expenses]);
 }
-
-
-function expenses_get($expense_id) {
-    $user_id = require_auth();
-    $pdo = get_db_connection();
-
-    $stmt = $pdo->prepare("
-        SELECT
-            e.id,
-            e.group_id,
-            e.paid_by,
-            e.description,
-            e.amount,
-            e.expense_date,
-            e.split_type,
-            u.username AS payer_name
-        FROM expenses e
-        JOIN users u ON e.paid_by = u.id
-        WHERE e.id = ?
-    ");
-
-    $stmt->execute([$expense_id]);
-    $expense = $stmt->fetch();
-
-    if (!$expense) {
-        json_error('Expense not found', 404);
-    }
-
-    if (!is_group_member($pdo, $expense['group_id'], $user_id)) {
-        json_error('You are not an active member of this group', 403);
-    }
-
-    $stmt = $pdo->prepare("
-        SELECT
-            es.user_id,
-            es.amount,
-            u.username
-        FROM expense_splits es
-        JOIN users u ON es.user_id = u.id
-        WHERE es.expense_id = ?
-        ORDER BY u.username ASC
-    ");
-
-    $stmt->execute([$expense_id]);
-    $splits = $stmt->fetchAll();
-
-    $expense['id'] = (int) $expense['id'];
-    $expense['group_id'] = (int) $expense['group_id'];
-    $expense['paid_by'] = (int) $expense['paid_by'];
-    $expense['amount'] = (float) $expense['amount'];
-
-    foreach ($splits as &$split) {
-        $split['user_id'] = (int) $split['user_id'];
-        $split['amount'] = (float) $split['amount'];
-    }
-
-    unset($split);
-
-    $expense['splits'] = $splits;
-
-    json_response(['expense' => $expense]);
-}
-
 
 function expenses_create() {
     $user_id = require_auth();

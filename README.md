@@ -113,6 +113,7 @@ Built as a lightweight, framework-free web project, Hostribe emphasizes speed, c
 ## 🧮 Settlement Algorithm Example
 
 Suppose three friends go on a trip:
+
 - **Ali** pays **$3,000** for accommodation.
 - **Ahmed** pays **$1,500** for food.
 - **Hamza** pays **$0**.
@@ -122,17 +123,18 @@ Suppose three friends go on a trip:
 
 ### Individual Balances
 
-| Member | Total Paid | Fair Share | Net Balance | Status |
-| :--- | :---: | :---: | :---: | :--- |
-| **Ali** | $3,000 | $1,500 | **+$1,500** | Should receive $1,500 |
-| **Ahmed** | $1,500 | $1,500 | **$0** | Completely settled |
-| **Hamza** | $0 | $1,500 | **-$1,500** | Must pay $1,500 |
+| Member    | Total Paid | Fair Share | Net Balance | Status                |
+| :-------- | :--------: | :--------: | :---------: | :-------------------- |
+| **Ali**   |   $3,000   |   $1,500   | **+$1,500** | Should receive $1,500 |
+| **Ahmed** |   $1,500   |   $1,500   |   **$0**    | Completely settled    |
+| **Hamza** |     $0     |   $1,500   | **-$1,500** | Must pay $1,500       |
 
 ### Simplified Settlement
 
 Without simplification, Hamza might make multiple payments to various members. Hostribe's algorithm matches the biggest debtor with the biggest creditor:
-* **Hamza pays Ali $1,500.**
-* **Result**: All debts are settled in **1 single transaction**.
+
+- **Hamza pays Ali $1,500.**
+- **Result**: All debts are settled in **1 single transaction**.
 
 ---
 
@@ -248,15 +250,15 @@ hostribe/
 
 The database schema is fully defined in [`database/schema.sql`](file:///var/www/hostribe/database/schema.sql).
 
-| Table | Description | Key Constraints |
-| :--- | :--- | :--- |
-| `users` | User accounts, credentials, and timestamps | Primary key `id`, unique index on `email` |
-| `groups` | Expense groups created by users | Foreign key `created_by` references `users(id)` |
-| `group_members` | Associates users with groups | Unique key `(group_id, user_id)`, foreign keys to `groups` and `users` |
-| `group_invitations` | Pending, accepted, or ignored invitations | Foreign keys to `groups` and `users`, indexed by `(invited_email, status)` |
-| `expenses` | Expense records created within groups | Check `amount > 0`, foreign key to `groups` and `group_members(group_id, paid_by)` |
-| `expense_splits` | Per-user split distribution of an expense | Check `amount > 0`, composite unique key `(expense_id, user_id)`, cascades on expense delete |
-| `settlements` | Payments recorded between two members | Check `amount > 0`, check `payer_id <> payee_id`, foreign keys to members |
+| Table               | Description                                | Key Constraints                                                                              |
+| :------------------ | :----------------------------------------- | :------------------------------------------------------------------------------------------- |
+| `users`             | User accounts, credentials, and timestamps | Primary key `id`, unique index on `email`                                                    |
+| `groups`            | Expense groups created by users            | Foreign key `created_by` references `users(id)`                                              |
+| `group_members`     | Associates users with groups               | Unique key `(group_id, user_id)`, foreign keys to `groups` and `users`                       |
+| `group_invitations` | Pending, accepted, or ignored invitations  | Foreign keys to `groups` and `users`, indexed by `(invited_email, status)`                   |
+| `expenses`          | Expense records created within groups      | Check `amount > 0`, foreign key to `groups` and `group_members(group_id, paid_by)`           |
+| `expense_splits`    | Per-user split distribution of an expense  | Check `amount > 0`, composite unique key `(expense_id, user_id)`, cascades on expense delete |
+| `settlements`       | Payments recorded between two members      | Check `amount > 0`, check `payer_id <> payee_id`, foreign keys to members                    |
 
 ---
 
@@ -266,59 +268,56 @@ All requests and responses use `Content-Type: application/json`.
 
 ### Authentication & Profile (`/api/auth`)
 
-| Endpoint | Method | Description |
-| :--- | :---: | :--- |
-| `/api/auth/signup` | `POST` | Register a new user (`username`, `email`, `password`) |
-| `/api/auth/login` | `POST` | Authenticate user and initialize session |
-| `/api/auth/me` | `GET` | Get current authenticated user session |
-| `/api/auth/update-profile`| `POST` | Update username or change account password |
-| `/api/auth/logout` | `POST` | Destroy session and log out |
+| Endpoint                   | Method | Description                                           |
+| :------------------------- | :----: | :---------------------------------------------------- |
+| `/api/auth/signup`         | `POST` | Register a new user (`username`, `email`, `password`) |
+| `/api/auth/login`          | `POST` | Authenticate user and initialize session              |
+| `/api/auth/me`             | `GET`  | Get current authenticated user session                |
+| `/api/auth/update-profile` | `POST` | Update username or change account password            |
+| `/api/auth/logout`         | `POST` | Destroy session and log out                           |
 
 ### Password Recovery (`/api/password-reset`)
 
-| Endpoint | Method | Description |
-| :--- | :---: | :--- |
+| Endpoint                    | Method | Description                                                |
+| :-------------------------- | :----: | :--------------------------------------------------------- |
 | `/api/password-reset/reset` | `POST` | Direct password reset with verified email and new password |
 
 ### Groups Management (`/api/groups`)
 
-| Endpoint | Method | Description |
-| :--- | :---: | :--- |
-| `/api/groups` | `GET` | Retrieve list of all groups the user belongs to |
-| `/api/groups/create` | `POST` | Create a new group (`group_name`) |
-| `/api/groups/{id}` | `GET` | Retrieve details of a specific group |
-| `/api/groups/{id}` | `PUT` | Rename/update a group |
-| `/api/groups/{id}/members` | `GET` | List active members of a group |
+| Endpoint                 | Method | Description                                     |
+| :----------------------- | :----: | :---------------------------------------------- |
+| `/api/groups/create`     | `POST` | Create a new group (`group_name`)               |
+| `/api/groups/{id}`       | `GET`  | Retrieve details of a specific group            |
 | `/api/groups/{id}/leave` | `POST` | Leave a group (requires zero unsettled balance) |
 
 ### Invitations (`/api/invites`)
 
-| Endpoint | Method | Description |
-| :--- | :---: | :--- |
-| `/api/groups/{id}/invite` | `POST` | Send an invitation to a registered user by email |
-| `/api/invites/pending` | `GET` | List all pending invitations for the current user |
+| Endpoint                    | Method | Description                                                       |
+| :-------------------------- | :----: | :---------------------------------------------------------------- |
+| `/api/groups/{id}/invite`   | `POST` | Send an invitation to a registered user by email                  |
+| `/api/invites/pending`      | `GET`  | List all pending invitations for the current user                 |
 | `/api/invites/{id}/respond` | `POST` | Accept or ignore an invitation (`action: "accept"` or `"ignore"`) |
 
 ### Expenses (`/api/expenses`)
 
-| Endpoint | Method | Description |
-| :--- | :---: | :--- |
-| `/api/expenses/group/{id}` | `GET` | Retrieve all expenses and itemized splits for a group |
-| `/api/expenses/create` | `POST` | Create an expense (`group_id`, `paid_by`, `amount`, `split_type`, `splits`) |
-| `/api/expenses/{id}` | `PUT` | Update an existing expense and its split allocations |
-| `/api/expenses/{id}` | `DELETE` | Delete an expense (automatically updates balances) |
+| Endpoint                   |  Method  | Description                                                                 |
+| :------------------------- | :------: | :-------------------------------------------------------------------------- |
+| `/api/expenses/group/{id}` |  `GET`   | Retrieve all expenses and itemized splits for a group                       |
+| `/api/expenses/create`     |  `POST`  | Create an expense (`group_id`, `paid_by`, `amount`, `split_type`, `splits`) |
+| `/api/expenses/{id}`       |  `PUT`   | Update an existing expense and its split allocations                        |
+| `/api/expenses/{id}`       | `DELETE` | Delete an expense (automatically updates balances)                          |
 
 ### Balances & Debt Simplification (`/api/balances`)
 
-| Endpoint | Method | Description |
-| :--- | :---: | :--- |
-| `/api/balances/dashboard` | `GET` | Get aggregate user balance across all groups |
-| `/api/balances/group/{id}/balances` | `GET` | Get group member ledger and simplified settlement graph |
+| Endpoint                            | Method | Description                                             |
+| :---------------------------------- | :----: | :------------------------------------------------------ |
+| `/api/balances/dashboard`           | `GET`  | Get aggregate user balance across all groups            |
+| `/api/balances/group/{id}/balances` | `GET`  | Get group member ledger and simplified settlement graph |
 
 ### Settlements (`/api/settlements`)
 
-| Endpoint | Method | Description |
-| :--- | :---: | :--- |
+| Endpoint           | Method | Description                                                                                     |
+| :----------------- | :----: | :---------------------------------------------------------------------------------------------- |
 | `/api/settlements` | `POST` | Record a direct payment between members (`group_id`, `payer_id`, `payee_id`, `amount`, `notes`) |
 
 ---
@@ -328,6 +327,7 @@ All requests and responses use `Content-Type: application/json`.
 ### Prerequisites
 
 Ensure the following are installed on your environment:
+
 - **PHP** >= 8.0 with `pdo`, `pdo_mysql`, and `json` extensions.
 - **MySQL** >= 8.0 or **MariaDB** >= 10.4.
 - **Apache Web Server** with `mod_rewrite` enabled.
@@ -438,7 +438,7 @@ You can now register a user account, create a group, invite friends, and start s
 ## 🔒 Security Features
 
 - **SQL Injection Prevention**: 100% of database queries use PDO prepared statements with parameter binding; emulation mode is strictly disabled (`PDO::ATTR_EMULATE_PREPARES => false`).
-- **Password Security**: Passwords are saved using standard cryptographic one-way hashing via PHP's `password_hash()` with `PASSWORD_DEFAULT` (Bcrypt/Argon2).
+- **Password Security**: Passwords are saved using standard cryptographic one-way hashing via PHP's `password_hash()` with `PASSWORD_DEFAULT`.
 - **Directory Protection**: Internal directories (`/api`, `/config`, `/database`) contain `.htaccess` rules (`Require all denied`, `Options -Indexes`) preventing direct HTTP traversal to sensitive files.
 - **Session Protection**: Sessions use `httponly` cookie parameters with `samesite=Lax` and custom session storage names.
 - **Data Integrity Constraints**: Strict database constraints prevent negative expense amounts, duplicate email registrations, duplicate group memberships, and circular self-settlements (`payer_id <> payee_id`).
