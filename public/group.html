@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>Hostribe | Group</title>
+    <link rel="stylesheet" href="css/style.css" />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="32x32"
+      href="images/favicon-32x32.png"
+    />
+    <link rel="icon" type="image/png" href="images/logo.png" />
+    <link rel="apple-touch-icon" href="images/apple-touch-icon.png" />
+  </head>
+  <body data-page="group">
+    <header class="navbar">
+      <div class="container nav-wrapper">
+        <a href="index.html" class="brand" id="brand-link">
+          <img
+            src="images/logo.png"
+            alt="Hostribe Logo"
+            class="brand-logo-img"
+          />
+          <span>Hostribe</span>
+        </a>
+        <div class="nav-right">
+          <div id="nav-actions" class="nav-actions"></div>
+        </div>
+      </div>
+    </header>
+    <main id="app">
+      <div class="container group-page-container">
+        <div class="back-row">
+          <a href="dashboard.html" class="btn btn-black btn-sm"
+            >Back to Dashboard</a
+          >
+        </div>
+        <section class="group-hero">
+          <div class="group-hero-top">
+            <div>
+              <h1 class="group-page-title" id="group-name">Loading group...</h1>
+              <div class="group-hero-meta">
+                <span
+                  >Total Spending:
+                  <strong id="group-total-spending">—</strong></span
+                >
+                <span
+                  >Your Balance:
+                  <strong id="group-my-balance" class="text-neutral"
+                    >—</strong
+                  ></span
+                >
+              </div>
+            </div>
+            <div class="group-hero-actions">
+              <button
+                class="btn btn-primary"
+                id="group-add-expense"
+                type="button"
+              >
+                + Add Expense
+              </button>
+              <button
+                class="btn btn-secondary"
+                id="group-invite-member"
+                type="button"
+              >
+                Invite Member
+              </button>
+              <button class="btn btn-danger" id="group-leave" type="button">
+                Leave Group
+              </button>
+            </div>
+          </div>
+          <div class="members-strip" id="members-strip">
+            <span class="members-label">Loading members...</span>
+          </div>
+        </section>
+        <nav class="tabs-nav" aria-label="Group sections">
+          <button class="tab-btn active" type="button" data-tab="expenses">
+            Expenses (<span id="expenses-tab-count">0</span>)
+          </button>
+          <button class="tab-btn" type="button" data-tab="balances">
+            Who Owes Whom (<span id="balances-tab-count">0</span>)
+          </button>
+        </nav>
+        <section id="group-tab-content">
+          <div class="card loading-card">Loading group details...</div>
+        </section>
+      </div>
+    </main>
+    <div id="toast-container" class="toast-container"></div>
+
+    <script src="js/app.js"></script>
+    <script src="js/modals.js"></script>
+    <script src="js/expenses.js"></script>
+    <script src="js/invites.js"></script>
+    <script src="js/profile.js"></script>
+    <script src="js/group.js"></script>
+  </body>
+</html>

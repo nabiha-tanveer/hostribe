@@ -4,11 +4,6 @@ function handle_auth_routes($method, $parts) {
     $action = $parts[1] ?? '';
 
     switch ($action) {
-        case 'csrf':
-            if ($method !== 'GET') json_error('Method not allowed', 405);
-            json_response(['csrf_token' => $_SESSION['csrf_token']]);
-            break;
-
         case 'signup':
             if ($method !== 'POST') json_error('Method not allowed', 405);
             auth_signup();
@@ -25,7 +20,9 @@ function handle_auth_routes($method, $parts) {
             break;
 
         case 'update-profile':
-            if ($method !== 'POST' && $method !== 'PUT') json_error('Method not allowed', 405);
+            if (!in_array($method, ['POST', 'PUT'], true)) {
+                json_error('Method not allowed', 405);
+            }
             auth_update_profile();
             break;
 
@@ -36,175 +33,244 @@ function handle_auth_routes($method, $parts) {
 
         default:
             json_error('Unknown auth endpoint', 404);
-            break;
     }
 }
 
+
 function auth_signup() {
     $data = get_request_data();
-    $username = trim($data['username'] ?? $data['name'] ?? '');
-    $email = strtolower(trim($data['email'] ?? ''));
+
+    $username = $data['username'] ?? '';
+    $email = $data['email'] ?? '';
     $password = $data['password'] ?? '';
-    $default_currency = strtoupper(trim($data['default_currency'] ?? ''));
-    if (strlen($default_currency) > 10) {
-        json_error('Invalid currency');
+
+    if (!is_string($username) || !is_string($email) || !is_string($password)) {
+        json_error('Invalid input');
     }
 
+    $username = trim($username);
+    $email = strtolower(trim($email));
+
     if (strlen($username) < 2 || strlen($username) > 100) {
-        json_error('Please enter your name (2-80 characters)');
+        json_error('Name must be between 2 and 100 characters');
     }
+
     if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191) {
         json_error('Please enter a valid email address');
     }
+
     if (strlen($password) < 6 || strlen($password) > 255) {
-        json_error('Password must be at least 6 characters long');
+        json_error('Password must be between 6 and 255 characters');
     }
 
     $pdo = get_db_connection();
 
-    $stmt = $pdo->prepare("SELECT id FROM users WHERE email = ? LIMIT 1");
+    $stmt = $pdo->prepare("SELECT id FROM users WHERE email = ?");
     $stmt->execute([$email]);
+
     if ($stmt->fetch()) {
         json_error('An account with this email already exists', 409);
     }
 
     $hash = password_hash($password, PASSWORD_DEFAULT);
-    $ins = $pdo->prepare("INSERT INTO users (username, email, password_hash, default_currency) VALUES (?, ?, ?, ?)");
-    $ins->execute([$username, $email, $hash, $default_currency]);
-    $user_id = (int)$pdo->lastInsertId();
+
+    $stmt = $pdo->prepare(
+        "INSERT INTO users (username, email, password_hash)
+         VALUES (?, ?, ?)"
+    );
+
+    $stmt->execute([$username, $email, $hash]);
+
+    $user_id = (int) $pdo->lastInsertId();
 
     session_regenerate_id(true);
     $_SESSION['user_id'] = $user_id;
 
+    $stmt = $pdo->prepare(
+        "SELECT id, username, email, created_at
+         FROM users WHERE id = ?"
+    );
+
+    $stmt->execute([$user_id]);
+
     json_response([
         'success' => true,
         'message' => 'Account created successfully! Welcome to Hostribe.',
-        'user' => [
-            'id' => $user_id,
-            'username' => $username,
-            'email' => $email,
-            'default_currency' => $default_currency,
-            'created_at' => date('Y-m-d H:i:s')
-        ]
+        'user' => $stmt->fetch()
     ], 201);
 }
 
+
 function auth_login() {
     $data = get_request_data();
-    $identifier = trim($data['identifier'] ?? $data['email'] ?? '');
+
+    $identifier = $data['identifier'] ?? '';
     $password = $data['password'] ?? '';
 
-    if (empty($identifier) || empty($password)) {
-        json_error('Please provide your username/email and password');
+    if (
+        !is_string($identifier) ||
+        !is_string($password) ||
+        trim($identifier) === '' ||
+        $password === ''
+    ) {
+        json_error('Please provide your email and password');
     }
 
-    if (!empty($_SESSION['login_blocked_until']) && $_SESSION['login_blocked_until'] > time()) {
-        json_error('Too many login attempts. Try again later.', 429);
-    }
+    $identifier = strtolower(trim($identifier));
 
     $pdo = get_db_connection();
-                                                     
-    $stmt = $pdo->prepare("SELECT id, username, email, password_hash, default_currency, avatar_url, created_at FROM users WHERE email = ? OR username = ? LIMIT 1");
-    $stmt->execute([$identifier, $identifier]);
+
+    $stmt = $pdo->prepare(
+        "SELECT id, username, email, password_hash, created_at
+         FROM users
+         WHERE email = ?
+         LIMIT 1"
+    );
+
+    $stmt->execute([$identifier]);
     $user = $stmt->fetch();
 
-    if (!$user || empty($user['password_hash']) || !password_verify($password, $user['password_hash'])) {
-        $_SESSION['login_attempts'] = ($_SESSION['login_attempts'] ?? 0) + 1;
-
-        if ($_SESSION['login_attempts'] >= 5) {
-            $_SESSION['login_blocked_until'] = time() + 900;
-            $_SESSION['login_attempts'] = 0;
-        }
-
-        json_error('Invalid email/username or password', 401);
+    if (!$user || !password_verify($password, $user['password_hash'])) {
+        json_error('Invalid email or password', 401);
     }
 
     session_regenerate_id(true);
-    unset($_SESSION['login_attempts'], $_SESSION['login_blocked_until']);
-    $_SESSION['user_id'] = (int)$user['id'];
+    $_SESSION['user_id'] = (int) $user['id'];
 
     unset($user['password_hash']);
+
     json_response(['user' => $user]);
 }
+
 
 function auth_me() {
     $user_id = require_auth();
     $pdo = get_db_connection();
-    $stmt = $pdo->prepare("SELECT id, username, email, default_currency, avatar_url, created_at FROM users WHERE id = ?");
+
+    $stmt = $pdo->prepare(
+        "SELECT id, username, email, created_at
+         FROM users WHERE id = ?"
+    );
+
     $stmt->execute([$user_id]);
     $user = $stmt->fetch();
+
     if (!$user) {
-        session_destroy();
+        unset($_SESSION['user_id']);
         json_error('User not found', 404);
     }
+
     json_response(['user' => $user]);
 }
+
 
 function auth_update_profile() {
     $user_id = require_auth();
     $data = get_request_data();
+
     $pdo = get_db_connection();
 
-    $stmt = $pdo->prepare("SELECT id, username, email, password_hash, default_currency, avatar_url, created_at FROM users WHERE id = ?");
-    $stmt->execute([$user_id]);
-    $current_user = $stmt->fetch();
-    if (!$current_user) json_error('User not found', 404);
+    $stmt = $pdo->prepare(
+        "SELECT id, username, email, password_hash
+         FROM users WHERE id = ?"
+    );
 
-    if (isset($data['username']) && $data['username'] !== $current_user['username']) {
-        json_error('Changing username is strictly prohibited', 400);
+    $stmt->execute([$user_id]);
+    $user = $stmt->fetch();
+
+    if (!$user) {
+        json_error('User not found', 404);
     }
 
-    $email = isset($data['email']) ? strtolower(trim($data['email'])) : $current_user['email'];
+    if (isset($data['username']) && $data['username'] !== $user['username']) {
+        json_error('Changing username is not allowed');
+    }
+
+    $email = $data['email'] ?? $user['email'];
     $new_password = $data['password'] ?? '';
     $current_password = $data['current_password'] ?? '';
+
+    if (!is_string($email) || !is_string($new_password) || !is_string($current_password)) {
+        json_error('Invalid input');
+    }
+
+    $email = strtolower(trim($email));
 
     if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191) {
         json_error('Please enter a valid email address');
     }
 
-    if ($email !== $current_user['email']) {
-        $chk = $pdo->prepare("SELECT id FROM users WHERE email = ? AND id != ?");
-        $chk->execute([$email, $user_id]);
-        if ($chk->fetch()) {
-            json_error('Email address is already in use by another account');
+    if ($email !== $user['email']) {
+        $stmt = $pdo->prepare(
+            "SELECT id FROM users WHERE email = ? AND id != ?"
+        );
+
+        $stmt->execute([$email, $user_id]);
+
+        if ($stmt->fetch()) {
+            json_error('Email address is already in use');
         }
     }
 
-    $updates = ["email = ?"];
-    $params = [$email];
+    $password_hash = $user['password_hash'];
 
-    if (!empty($new_password)) {
+    if ($new_password !== '') {
         if (strlen($new_password) < 6 || strlen($new_password) > 255) {
-            json_error('New password must be at least 6 characters long');
+            json_error('New password must be between 6 and 255 characters');
         }
 
-        if (empty($current_password) || !password_verify($current_password, $current_user['password_hash'])) {
+        if (
+            $current_password === '' ||
+            !password_verify($current_password, $user['password_hash'])
+        ) {
             json_error('Enter your current password to change it', 401);
         }
 
-        $updates[] = "password_hash = ?";
-        $params[] = password_hash($new_password, PASSWORD_DEFAULT);
+        $password_hash = password_hash($new_password, PASSWORD_DEFAULT);
     }
 
-    $params[] = $user_id;
-    $pdo->prepare("UPDATE users SET " . implode(', ', $updates) . " WHERE id = ?")->execute($params);
+    $stmt = $pdo->prepare(
+        "UPDATE users
+         SET email = ?, password_hash = ?
+         WHERE id = ?"
+    );
 
-    $stmt = $pdo->prepare("SELECT id, username, email, default_currency, avatar_url, created_at FROM users WHERE id = ?");
+    $stmt->execute([$email, $password_hash, $user_id]);
+
+    $stmt = $pdo->prepare(
+        "SELECT id, username, email, created_at
+         FROM users WHERE id = ?"
+    );
+
     $stmt->execute([$user_id]);
-    $updated = $stmt->fetch();
 
-    json_response(['user' => $updated, 'message' => 'Profile updated successfully']);
+    json_response([
+        'user' => $stmt->fetch(),
+        'message' => 'Profile updated successfully'
+    ]);
 }
+
 
 function auth_logout() {
     $_SESSION = [];
-    if (ini_get("session.use_cookies")) {
+
+    if (ini_get('session.use_cookies')) {
         $params = session_get_cookie_params();
-        setcookie(session_name(), '', time() - 42000,
-            $params["path"], $params["domain"],
-            $params["secure"], $params["httponly"]
-        );
+
+        setcookie(session_name(), '', [
+            'expires' => time() - 42000,
+            'path' => $params['path'],
+            'domain' => $params['domain'],
+            'secure' => $params['secure'],
+            'httponly' => $params['httponly'],
+            'samesite' => $params['samesite']
+        ]);
     }
+
     session_destroy();
-    json_response(['success' => true, 'message' => 'Logged out successfully']);
+
+    json_response([
+        'success' => true,
+        'message' => 'Logged out successfully'
+    ]);
 }

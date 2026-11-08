@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>Hostribe | Dashboard</title>
+    <link rel="stylesheet" href="css/style.css" />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="32x32"
+      href="images/favicon-32x32.png"
+    />
+    <link rel="icon" type="image/png" href="images/logo.png" />
+    <link rel="apple-touch-icon" href="images/apple-touch-icon.png" />
+  </head>
+  <body data-page="dashboard">
+    <header class="navbar">
+      <div class="container nav-wrapper">
+        <a href="index.html" class="brand" id="brand-link">
+          <img
+            src="images/logo.png"
+            alt="Hostribe Logo"
+            class="brand-logo-img"
+          />
+          <span>Hostribe</span>
+        </a>
+        <div class="nav-right">
+          <div id="nav-actions" class="nav-actions"></div>
+        </div>
+      </div>
+    </header>
+    <main id="app">
+      <div class="container dashboard-container">
+        <div id="pending-invites-alert"></div>
+        <div class="welcome-banner">
+          <div>
+            <h1 class="welcome-title">
+              Welcome back, <span id="welcome-username">there</span>..!
+            </h1>
+            <p class="welcome-sub">
+              Here is your group expense summary and overall balances.
+            </p>
+          </div>
+          <div class="dashboard-actions">
+            <button
+              class="btn btn-primary"
+              type="button"
+              onclick="showCreateGroupModal()"
+            >
+              + Create New Group
+            </button>
+          </div>
+        </div>
+        <div class="metrics-grid" id="dashboard-metrics">
+          <div class="card">
+            <div class="metric-title">
+              <span class="metric-dot metric-dot-negative"></span>Total You Owe
+            </div>
+            <div class="metric-value text-negative" id="metric-you-owe">—</div>
+            <div class="metric-hint" id="metric-you-owe-note">
+              Loading balances...
+            </div>
+          </div>
+          <div class="card">
+            <div class="metric-title">
+              <span class="metric-dot metric-dot-positive"></span>Total Owed to
+              You
+            </div>
+            <div class="metric-value text-positive" id="metric-owed-to-you">
+              —
+            </div>
+            <div class="metric-hint" id="metric-owed-to-you-note">
+              Loading balances...
+            </div>
+          </div>
+          <div class="card">
+            <div class="metric-title">
+              <span class="metric-dot" id="metric-net-dot"></span>Net Balance
+            </div>
+            <div class="metric-value text-neutral" id="metric-net-balance">
+              —
+            </div>
+            <div class="metric-hint" id="metric-net-balance-note">
+              Loading balances...
+            </div>
+          </div>
+        </div>
+        <section>
+          <div class="section-header">
+            <h2 class="section-title">Your Groups</h2>
+            <span class="section-count" id="groups-count">Loading...</span>
+          </div>
+          <div id="groups-content">
+            <div class="card loading-card">Loading your groups...</div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <div id="toast-container" class="toast-container"></div>
+
+    <script src="js/app.js"></script>
+    <script src="js/modals.js"></script>
+    <script src="js/invites.js"></script>
+    <script src="js/profile.js"></script>
+    <script src="js/dashboard.js"></script>
+  </body>
+</html>

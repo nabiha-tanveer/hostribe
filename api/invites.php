@@ -5,223 +5,223 @@ function handle_invites_routes($method, $parts) {
 
     if ($action === 'pending' && $method === 'GET') {
         invites_pending();
-    } elseif ($action === 'token-respond' && $method === 'POST') {
-        invites_token_respond();
-    } elseif (is_numeric($action) && isset($parts[2]) && $parts[2] === 'respond' && $method === 'POST') {
-        invites_respond((int)$action);
+
+    } elseif (
+        ctype_digit($action) &&
+        (int) $action > 0 &&
+        ($parts[2] ?? '') === 'respond' &&
+        $method === 'POST'
+    ) {
+        invites_respond((int) $action);
+
     } else {
         json_error('Endpoint not found', 404);
     }
 }
 
+
 function handle_group_invite($group_id) {
     $user_id = require_auth();
     $data = get_request_data();
-    $email = strtolower(trim($data['email'] ?? ''));
 
-    if (empty($email) || strlen($email) > 191 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    $email = $data['email'] ?? '';
+
+    if (!is_string($email)) {
+        json_error('Please provide a valid email address');
+    }
+
+    $email = strtolower(trim($email));
+
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191) {
         json_error('Please provide a valid email address');
     }
 
     $pdo = get_db_connection();
 
-    $mChk = $pdo->prepare("SELECT id FROM group_members WHERE group_id = ? AND user_id = ?");
-    $mChk->execute([$group_id, $user_id]);
-    if (!$mChk->fetch()) {
-        json_error('You must be a member of this group to invite others', 403);
+    $stmt = $pdo->prepare(
+        "SELECT id FROM group_members
+         WHERE group_id = ? AND user_id = ? AND left_at IS NULL"
+    );
+
+    $stmt->execute([$group_id, $user_id]);
+
+    if (!$stmt->fetch()) {
+        json_error('You must be an active member of this group to invite others', 403);
     }
 
-    $gStmt = $pdo->prepare("SELECT group_name, currency FROM `groups` WHERE id = ?");
-    $gStmt->execute([$group_id]);
-    $group = $gStmt->fetch();
-    if (!$group) json_error('Group not found', 404);
-
-    $uStmt = $pdo->prepare("SELECT username, email FROM users WHERE id = ?");
-    $uStmt->execute([$user_id]);
-    $inviter = $uStmt->fetch();
-
-    $memChk = $pdo->prepare("
-        SELECT gm.id 
+    $stmt = $pdo->prepare("
+        SELECT gm.id
         FROM group_members gm
         JOIN users u ON gm.user_id = u.id
-        WHERE gm.group_id = ? AND u.email = ?
+        WHERE gm.group_id = ?
+        AND u.email = ?
+        AND gm.left_at IS NULL
     ");
-    $memChk->execute([$group_id, $email]);
-    if ($memChk->fetch()) {
+
+    $stmt->execute([$group_id, $email]);
+
+    if ($stmt->fetch()) {
         json_error('This user is already a member of this group');
     }
 
-    $invChk = $pdo->prepare("SELECT id, token FROM group_invitations WHERE group_id = ? AND invitee_email = ? AND status = 'pending'");
-    $invChk->execute([$group_id, $email]);
-    $existingInvite = $invChk->fetch();
+    $stmt = $pdo->prepare("
+        SELECT id FROM group_invitations
+        WHERE group_id = ?
+        AND invited_email = ?
+        AND status = 'pending'
+    ");
 
-    $token = $existingInvite ? $existingInvite['token'] : bin2hex(random_bytes(24));
+    $stmt->execute([$group_id, $email]);
 
-    if (!$existingInvite) {
-        $stmt = $pdo->prepare("INSERT INTO group_invitations (group_id, inviter_id, invitee_email, token, status) VALUES (?, ?, ?, ?, 'pending')");
-        $stmt->execute([$group_id, $user_id, $email, $token]);
+    if ($stmt->fetch()) {
+        json_error('An invitation is already pending for this email');
     }
 
-    $accept_url = APP_URL . "/#invite_action=accept&token=" . $token;
-    $ignore_url = APP_URL . "/#invite_action=ignore&token=" . $token;
-    $inviter_name = htmlspecialchars($inviter['username']);
-    $group_name = htmlspecialchars($group['group_name']);
+    $stmt = $pdo->prepare("
+        INSERT INTO group_invitations
+            (group_id, inviter_id, invited_email, status)
+        VALUES (?, ?, ?, 'pending')
+    ");
 
-    $subject = "Hostribe: {$inviter_name} invited you to join \"{$group_name}\"";
-    $html = "
-    <div style='background-color:#09090b; color:#fafafa; font-family:sans-serif; padding:30px; border-radius:12px; max-width:550px; margin:auto; border:1px solid #27272a;'>
-        <div style='display:flex; align-items:center; margin-bottom:20px;'>
-            <h2 style='color:#fafafa; margin:0;'>Hostribe</h2>
-        </div>
-        <p style='color:#d4d4d8; font-size:16px;'>Hello,</p>
-        <p style='color:#a1a1aa; line-height:1.6;'>
-            <strong>{$inviter_name}</strong> has invited you to join the expense sharing group 
-            <span style='color:#fafafa; font-weight:bold;'>\"{$group_name}\"</span> on Hostribe.
-        </p>
-        <div style='margin:30px 0; display:flex; gap:12px;'>
-            <a href='{$accept_url}' style='background-color:#10b981; color:#09090b; text-decoration:none; padding:12px 24px; border-radius:8px; font-weight:bold; display:inline-block;'>Accept Invitation</a>
-            &nbsp;&nbsp;
-            <a href='{$ignore_url}' style='background-color:#27272a; color:#e4e4e7; text-decoration:none; padding:12px 24px; border-radius:8px; font-weight:600; display:inline-block;'>Ignore</a>
-        </div>
-        <p style='color:#71717a; font-size:12px; margin-top:25px;'>
-            If you already have a Hostribe account, you can also log in to accept or ignore this invitation directly from your dashboard.
-        </p>
-    </div>
-    ";
-    $text = "{$inviter_name} invited you to join group '{$group_name}' on Hostribe.\nAccept: {$accept_url}\nIgnore: {$ignore_url}";
+    $stmt->execute([$group_id, $user_id, $email]);
 
-    send_app_mail($email, $subject, $html, $text);
-
-    log_activity($group_id, $user_id, 'MEMBER_INVITED', "{$inviter_name} invited {$email} to the group");
-
-    json_response(['success' => true, 'message' => "Invitation sent to {$email}"]);
+    json_response([
+        'success' => true,
+        'message' => "Invitation created for {$email}"
+    ], 201);
 }
+
 
 function invites_pending() {
     $user_id = require_auth();
     $pdo = get_db_connection();
 
-    $uStmt = $pdo->prepare("SELECT email FROM users WHERE id = ?");
-    $uStmt->execute([$user_id]);
-    $user = $uStmt->fetch();
-    if (!$user) json_error('User not found', 404);
+    $stmt = $pdo->prepare(
+        "SELECT email FROM users WHERE id = ?"
+    );
+
+    $stmt->execute([$user_id]);
+    $user = $stmt->fetch();
+
+    if (!$user) {
+        json_error('User not found', 404);
+    }
 
     $stmt = $pdo->prepare("
-        SELECT gi.id, gi.group_id, gi.token, gi.created_at,
-               g.group_name, g.currency,
-               u.username AS inviter_name
+        SELECT
+            gi.id,
+            gi.group_id,
+            gi.created_at,
+            g.group_name,
+            u.username AS inviter_name
         FROM group_invitations gi
         JOIN `groups` g ON gi.group_id = g.id
         JOIN users u ON gi.inviter_id = u.id
-        WHERE gi.invitee_email = ? AND gi.status = 'pending'
+        WHERE gi.invited_email = ?
+        AND gi.status = 'pending'
         ORDER BY gi.created_at DESC
     ");
-    $stmt->execute([$user['email']]);
-    $invites = $stmt->fetchAll();
 
-    json_response(['invitations' => $invites]);
+    $stmt->execute([$user['email']]);
+
+    json_response([
+        'invitations' => $stmt->fetchAll()
+    ]);
 }
+
 
 function invites_respond($invite_id) {
     $user_id = require_auth();
     $data = get_request_data();
-    $action = strtolower(trim($data['action'] ?? ''));
 
-    if (!in_array($action, ['accept', 'ignore'])) {
+    $action = $data['action'] ?? '';
+
+    if (!is_string($action)) {
+        json_error('Action must be accept or ignore');
+    }
+
+    $action = strtolower(trim($action));
+
+    if (!in_array($action, ['accept', 'ignore'], true)) {
         json_error('Action must be accept or ignore');
     }
 
     $pdo = get_db_connection();
-    $uStmt = $pdo->prepare("SELECT username, email, default_currency FROM users WHERE id = ?");
-    $uStmt->execute([$user_id]);
-    $user = $uStmt->fetch();
 
-    $stmt = $pdo->prepare("SELECT * FROM group_invitations WHERE id = ? AND invitee_email = ? AND status = 'pending'");
-    $stmt->execute([$invite_id, $user['email']]);
-    $invite = $stmt->fetch();
+    $stmt = $pdo->prepare(
+        "SELECT email FROM users WHERE id = ?"
+    );
 
-    if (!$invite) {
-        json_error('Invitation not found or already responded to', 404);
+    $stmt->execute([$user_id]);
+    $user = $stmt->fetch();
+
+    if (!$user) {
+        json_error('User not found', 404);
     }
 
-    $group_id = (int)$invite['group_id'];
-
-    if ($action === 'accept') {
+    try {
         $pdo->beginTransaction();
-        try {
-                                  
-            $mStmt = $pdo->prepare("INSERT IGNORE INTO group_members (group_id, user_id) VALUES (?, ?)");
-            $mStmt->execute([$group_id, $user_id]);
 
-            $upStmt = $pdo->prepare("UPDATE group_invitations SET status = 'accepted', responded_at = NOW() WHERE id = ?");
-            $upStmt->execute([$invite_id]);
+        $stmt = $pdo->prepare("
+            SELECT id, group_id
+            FROM group_invitations
+            WHERE id = ?
+            AND invited_email = ?
+            AND status = 'pending'
+            FOR UPDATE
+        ");
 
-            log_activity($group_id, $user_id, 'MEMBER_JOINED', "{$user['username']} joined the group");
+        $stmt->execute([$invite_id, $user['email']]);
+        $invite = $stmt->fetch();
 
-            $pdo->commit();
-            json_response(['success' => true, 'action' => 'accepted', 'group_id' => $group_id, 'message' => 'Invitation accepted! Welcome to the group.']);
-        } catch (Exception $e) {
+        if (!$invite) {
             $pdo->rollBack();
-            error_log($e->getMessage());
-            json_error('Could not accept the invitation. Please try again.', 500);
+            json_error('Invitation not found or already responded to', 404);
         }
-    } else {
-        $upStmt = $pdo->prepare("UPDATE group_invitations SET status = 'ignored', responded_at = NOW() WHERE id = ?");
-        $upStmt->execute([$invite_id]);
-        json_response(['success' => true, 'action' => 'ignored', 'message' => 'Invitation dismissed']);
-    }
-}
 
-function invites_token_respond() {
-    $user_id = require_auth();
-    $data = get_request_data();
-    $token = trim($data['token'] ?? '');
-    $action = strtolower(trim($data['action'] ?? ''));
+        $group_id = (int) $invite['group_id'];
 
-    if (empty($token) || !in_array($action, ['accept', 'ignore'])) {
-        json_error('Token and valid action (accept/ignore) are required');
-    }
+        if ($action === 'accept') {
+            $stmt = $pdo->prepare("
+                INSERT INTO group_members (group_id, user_id)
+                VALUES (?, ?)
+                ON DUPLICATE KEY UPDATE
+                    left_at = NULL,
+                    joined_at = CURRENT_TIMESTAMP
+            ");
 
-    $pdo = get_db_connection();
-    $stmt = $pdo->prepare("SELECT * FROM group_invitations WHERE token = ? AND status = 'pending' LIMIT 1");
-    $stmt->execute([$token]);
-    $invite = $stmt->fetch();
+            $stmt->execute([$group_id, $user_id]);
+            $status = 'accepted';
 
-    if (!$invite) {
-        json_error('Invalid or already processed invitation token', 400);
-    }
+        } else {
+            $status = 'ignored';
+        }
 
-    $uStmt = $pdo->prepare("SELECT username, email, default_currency FROM users WHERE id = ?");
-    $uStmt->execute([$user_id]);
-    $user = $uStmt->fetch();
+        $stmt = $pdo->prepare("
+            UPDATE group_invitations
+            SET status = ?, responded_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+        ");
 
-    if (!$user || strtolower($invite['invitee_email']) !== strtolower($user['email'])) {
-        json_error('This invitation belongs to another email address', 403);
-    }
+        $stmt->execute([$status, $invite_id]);
 
-    $group_id = (int)$invite['group_id'];
+        $pdo->commit();
 
-    if ($action === 'accept') {
-        $pdo->beginTransaction();
-        try {
-            $mStmt = $pdo->prepare("INSERT IGNORE INTO group_members (group_id, user_id) VALUES (?, ?)");
-            $mStmt->execute([$group_id, $user_id]);
+        json_response([
+            'success' => true,
+            'action' => $action,
+            'message' => $action === 'accept'
+                ? 'Invitation accepted! Welcome to the group.'
+                : 'Invitation dismissed',
+            'group_id' => $action === 'accept' ? $group_id : null
+        ]);
 
-            $upStmt = $pdo->prepare("UPDATE group_invitations SET status = 'accepted', responded_at = NOW() WHERE id = ?");
-            $upStmt->execute([$invite['id']]);
-
-            log_activity($group_id, $user_id, 'MEMBER_JOINED', "{$user['username']} joined the group");
-
-            $pdo->commit();
-            json_response(['success' => true, 'action' => 'accepted', 'group_id' => $group_id, 'message' => 'Invitation accepted! Welcome to the group.']);
-        } catch (Exception $e) {
+    } catch (Exception $e) {
+        if ($pdo->inTransaction()) {
             $pdo->rollBack();
-            error_log($e->getMessage());
-            json_error('Could not accept the invitation. Please try again.', 500);
         }
-    } else {
-        $upStmt = $pdo->prepare("UPDATE group_invitations SET status = 'ignored', responded_at = NOW() WHERE id = ?");
-        $upStmt->execute([$invite['id']]);
-        json_response(['success' => true, 'action' => 'ignored', 'message' => 'Invitation ignored']);
+
+        error_log($e->getMessage());
+        json_error('Could not process the invitation. Please try again.', 500);
     }
 }
